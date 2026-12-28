@@ -1,0 +1,10 @@
+# Rust build output and local diagnostics
+/target/
+
+# Local dependency cache used when the machine-wide cargo cache is unavailable
+/.cargo-home/
+
+# Local runtime files and environment overrides
+/.env
+*.log
+*.pid

@@ -39,7 +39,7 @@ impl MqttMessage {
 }
 
 /// MQTT 客户端连接配置。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MqttConfig {
     /// Broker 地址
     pub broker: String,
@@ -48,9 +48,24 @@ pub struct MqttConfig {
     /// 客户端 ID
     pub client_id: String,
     /// 可选用户名
+    #[serde(default)]
     pub username: Option<String>,
     /// 可选密码
+    #[serde(default)]
     pub password: Option<String>,
     /// 需要订阅的 topic 列表（支持通配符）
     pub subscribe_topics: Vec<String>,
+}
+
+impl Default for MqttConfig {
+    fn default() -> Self {
+        Self {
+            broker: "127.0.0.1".into(),
+            port: 1883,
+            client_id: "rustiot-gateway".into(),
+            username: None,
+            password: None,
+            subscribe_topics: vec!["modbus/+/+/cmd".into()],
+        }
+    }
 }

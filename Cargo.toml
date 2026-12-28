@@ -3,10 +3,15 @@ name = "RustIOT"
 version = "0.1.0"
 edition = "2024"
 
+[lib]
+name = "rustiot"
+path = "src/lib.rs"
+
 [dependencies]
 tokio = { version = "1", features = ["full"] }
 tokio-modbus = { version = "0.7", features = ["tcp"] }
 rumqttc = "0.25"
+bytes = "1"
 tokio-tungstenite = "0.24"
 futures-util = "0.3"
 serde = { version = "1", features = ["derive"] }

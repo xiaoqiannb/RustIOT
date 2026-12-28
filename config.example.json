@@ -1,0 +1,61 @@
+{
+  "modbus": {
+    "host": "192.168.1.50",
+    "port": 502,
+    "poll_interval_ms": 1000,
+    "request_timeout_ms": 1000,
+    "connect_timeout_ms": 2000,
+    "reconnect_delay_ms": 2000,
+    "mappings": [
+      {
+        "name": "temperature",
+        "slave": 1,
+        "address": 0,
+        "len": 2,
+        "data_type": "HoldingRegister",
+        "topic": "factory/line1/temperature"
+      },
+      {
+        "name": "pressure",
+        "slave": 1,
+        "address": 0,
+        "len": 2,
+        "data_type": "InputRegister",
+        "topic": "factory/line1/pressure"
+      },
+      {
+        "name": "pump_running",
+        "slave": 1,
+        "address": 0,
+        "len": 1,
+        "data_type": "Coil",
+        "topic": "factory/line1/pump_running"
+      },
+      {
+        "name": "door_closed",
+        "slave": 1,
+        "address": 0,
+        "len": 1,
+        "data_type": "DiscreteInput",
+        "topic": "factory/line1/door_closed"
+      }
+    ]
+  },
+  "mqtt": {
+    "broker": "127.0.0.1",
+    "port": 1883,
+    "client_id": "rustiot-gateway",
+    "subscribe_topics": ["modbus/+/+/cmd"]
+  },
+  "http": {
+    "host": "0.0.0.0",
+    "port": 8080
+  },
+  "websocket": {
+    "host": "0.0.0.0",
+    "port": 9001
+  },
+  "simulation": {
+    "enabled": false
+  }
+}

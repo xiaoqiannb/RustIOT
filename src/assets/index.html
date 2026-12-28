@@ -2,197 +2,643 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>RustIOT 调试面板</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RustIOT · 边缘网关</title>
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            color-scheme: dark;
+            --bg: #07111f;
+            --surface: #0e1c2e;
+            --surface-2: #13243a;
+            --line: #223850;
+            --text: #e6f0fb;
+            --muted: #8298b2;
+            --accent: #38bdf8;
+            --ok: #34d399;
+            --warn: #fbbf24;
+            --bad: #fb7185;
+            --mono: "Cascadia Code", "JetBrains Mono", Consolas, "SFMono-Regular", monospace;
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; }
         body {
-            font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-            background: #0f172a; color: #e2e8f0;
-            min-height: 100vh; padding: 24px;
+            min-height: 100vh;
+            font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+            color: var(--text);
+            background:
+                radial-gradient(1000px 500px at 8% -10%, rgba(56, 189, 248, .14), transparent 65%),
+                radial-gradient(800px 420px at 100% 0%, rgba(52, 211, 153, .09), transparent 65%),
+                var(--bg);
         }
-        h1 { font-size: 20px; margin-bottom: 16px; color: #38bdf8; }
-        .status {
-            display: inline-block; padding: 4px 12px; border-radius: 999px;
-            font-size: 12px; margin-left: 8px;
+        .shell { width: min(1220px, 100%); margin: 0 auto; padding: 28px 22px 36px; }
+        header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        .brand { display: flex; align-items: center; gap: 13px; }
+        .brand-mark {
+            width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center;
+            background: linear-gradient(145deg, rgba(56, 189, 248, .24), rgba(56, 189, 248, .04));
+            border: 1px solid rgba(56, 189, 248, .42); color: var(--accent);
+            font: 700 17px var(--mono);
         }
-        .status.ok { background: #065f46; color: #6ee7b7; }
-        .status.off { background: #7f1d1d; color: #fca5a5; }
+        h1 { margin: 0; font-size: 21px; letter-spacing: .3px; }
+        .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+        .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+        .pill {
+            display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px;
+            border-radius: 999px; font-size: 12px; font-weight: 600;
+            border: 1px solid var(--line); background: rgba(14, 28, 46, .8); color: var(--muted);
+        }
+        .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+        .pill.ok { color: #8af0c9; border-color: rgba(52, 211, 153, .36); background: rgba(5, 150, 105, .14); }
+        .pill.ok .dot { background: var(--ok); box-shadow: 0 0 8px rgba(52, 211, 153, .8); }
+        .pill.off { color: #ffb3c0; border-color: rgba(251, 113, 133, .38); background: rgba(225, 29, 72, .12); }
+        .pill.off .dot { background: var(--bad); }
+        .pill.sim { color: #fde68a; border-color: rgba(251, 191, 36, .38); background: rgba(217, 119, 6, .13); }
+        .pill.sim .dot { background: var(--warn); }
+        .pill.prod { color: #9bd7fb; border-color: rgba(56, 189, 248, .36); background: rgba(2, 132, 199, .14); }
+        .pill.prod .dot { background: var(--accent); }
 
-        .grid {
-            display: grid; gap: 16px;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            margin-top: 16px;
+        .overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }
+        .stat {
+            padding: 14px 16px; border-radius: 13px; border: 1px solid var(--line);
+            background: linear-gradient(180deg, rgba(19, 36, 58, .9), rgba(14, 28, 46, .86));
         }
+        .stat .label { font-size: 11px; color: var(--muted); letter-spacing: .4px; }
+        .stat .number { margin-top: 6px; font: 600 20px var(--mono); color: var(--text); overflow-wrap: anywhere; }
+        .stat .number.small { font-size: 14px; line-height: 1.55; }
+        .stat .number.accent { color: var(--accent); }
+
+        .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 26px 2px 12px; flex-wrap: wrap; }
+        .section-head h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: .4px; }
+        .hint { color: var(--muted); font-size: 12px; }
+        .cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); }
         .card {
-            background: #1e293b; border-radius: 12px; padding: 16px;
-            border: 1px solid #334155;
+            position: relative; overflow: hidden; min-height: 156px; padding: 16px 17px 14px;
+            border-radius: 15px; border: 1px solid var(--line);
+            background: linear-gradient(160deg, rgba(19, 36, 58, .94), rgba(12, 25, 42, .94));
+            transition: border-color .2s, transform .2s, opacity .25s;
         }
-        .card h3 { font-size: 14px; color: #94a3b8; margin-bottom: 8px; }
-        .card .value { font-size: 28px; font-weight: 700; color: #fbbf24; font-variant-numeric: tabular-nums; }
-        .card .meta { font-size: 11px; color: #64748b; margin-top: 6px; }
-
-        .panel { margin-top: 24px; background: #1e293b; border-radius: 12px; padding: 20px; border: 1px solid #334155; }
-        .panel h2 { font-size: 16px; color: #38bdf8; margin-bottom: 12px; }
-
-        input, select, button {
-            background: #0f172a; color: #e2e8f0; border: 1px solid #475569;
-            border-radius: 6px; padding: 8px 12px; font-size: 14px;
+        .card::before {
+            content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+            background: var(--accent); opacity: .75;
         }
-        button { background: #0369a1; border-color: #0369a1; cursor: pointer; font-weight: 600; }
-        button:hover { background: #0284c7; }
-        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .card.coil::before, .card.discrete_input::before { background: var(--ok); }
+        .card.stale { opacity: .68; border-color: rgba(251, 113, 133, .35); }
+        .card.stale::before { background: var(--warn); }
+        .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .card-name { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+        .tag { font-size: 10px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+        .tag.rw { color: #9bd7fb; border-color: rgba(56, 189, 248, .32); }
+        .value { margin-top: 14px; color: var(--warn); font: 700 24px var(--mono); line-height: 1.25; overflow-wrap: anywhere; }
+        .value.waiting { color: #5c738e; font-size: 20px; }
+        .value-secondary { min-height: 16px; margin-top: 5px; color: #9eb5ce; font: 12px var(--mono); overflow-wrap: anywhere; }
+        .meta { margin-top: 12px; padding-top: 9px; border-top: 1px dashed rgba(130, 152, 178, .18); color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 
-        .form-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-        .form-row label { font-size: 13px; color: #94a3b8; min-width: 80px; }
+        .panel {
+            margin-top: 24px; padding: 18px 19px; border-radius: 15px;
+            border: 1px solid var(--line); background: rgba(14, 28, 46, .9);
+        }
+        .panel h2 { margin: 0; font-size: 15px; font-weight: 650; }
+        .write-grid { display: grid; grid-template-columns: minmax(170px, 1.1fr) minmax(240px, 1.5fr) auto; gap: 12px; align-items: end; margin-top: 15px; }
+        .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+        .field label { color: var(--muted); font-size: 12px; }
+        input, select, button { font: inherit; }
+        input, select {
+            width: 100%; min-height: 39px; padding: 8px 11px; border-radius: 9px;
+            color: var(--text); background: #091526; border: 1px solid #2a425c; outline: none;
+            font: 13px var(--mono);
+        }
+        input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56, 189, 248, .12); }
+        input[readonly] { color: #8ea5bf; background: rgba(123, 146, 175, .08); }
+        button {
+            min-height: 39px; padding: 8px 18px; border: 1px solid rgba(56, 189, 248, .65);
+            border-radius: 9px; color: #062033; background: linear-gradient(180deg, #56ccf7, #22aee6);
+            font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+            transition: filter .15s, opacity .15s;
+        }
+        button:hover:not(:disabled) { filter: brightness(1.08); }
+        button:disabled { opacity: .48; cursor: not-allowed; }
+        button.ghost { min-height: 28px; padding: 4px 11px; font-size: 11px; color: #a9c0d8; background: transparent; border-color: #2a425c; }
+        .write-info { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 13px; color: var(--muted); font-size: 12px; }
+        .write-info b { color: #b8cce1; font-weight: 600; font-family: var(--mono); }
+        .write-feedback { min-height: 19px; margin: 10px 0 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+        .write-feedback.ok { color: var(--ok); }
+        .write-feedback.bad { color: var(--bad); }
 
         .log-box {
-            background: #020617; border-radius: 8px; padding: 12px; height: 200px;
-            overflow-y: auto; font-family: "Consolas", monospace; font-size: 12px;
-            border: 1px solid #334155;
+            margin-top: 13px; height: 216px; overflow-y: auto; padding: 8px 4px 8px 2px;
+            border-radius: 10px; border: 1px solid rgba(34, 56, 80, .82); background: #060f1b;
+            font: 12px/1.65 var(--mono);
         }
-        .log-box .line { padding: 2px 0; border-bottom: 1px dashed #1e293b; }
-        .log-box .line:last-child { border-bottom: none; }
+        .log-line { display: flex; gap: 10px; padding: 2px 9px; border-radius: 5px; }
+        .log-line:hover { background: rgba(56, 189, 248, .05); }
+        .log-time { flex: none; color: #58728f; }
+        .log-msg { min-width: 0; color: #b7c9dd; overflow-wrap: anywhere; }
+        .log-line.ok .log-msg { color: #72e2b8; }
+        .log-line.bad .log-msg { color: #ff99aa; }
+        .log-line.warn .log-msg { color: #f7ce7e; }
+        .log-line.data .log-msg { color: #83c9eb; }
+        .log-empty { padding: 9px; color: #58728f; }
+        footer { margin-top: 20px; text-align: center; color: #5d7895; font-size: 11px; line-height: 1.8; overflow-wrap: anywhere; }
+        .hidden { display: none !important; }
+
+        @media (max-width: 880px) {
+            .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .write-grid { grid-template-columns: 1fr 1fr; }
+            .write-grid button { grid-column: 1 / -1; }
+        }
+        @media (max-width: 540px) {
+            .shell { padding: 20px 14px 28px; }
+            .cards { grid-template-columns: 1fr; }
+            .write-grid { grid-template-columns: 1fr; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; }
+        }
     </style>
 </head>
 <body>
+<div class="shell">
+    <header>
+        <div class="brand">
+            <div class="brand-mark" aria-hidden="true">IO</div>
+            <div>
+                <h1>RustIOT <span style="color:#8298b2;font-weight:400">/ 边缘网关</span></h1>
+                <p class="subtitle">Modbus TCP → MQTT → WebSocket · 实时采集与写入控制</p>
+            </div>
+        </div>
+        <div class="pills">
+            <span id="mode-pill" class="pill"><span class="dot"></span><span class="pill-text">正在读取配置…</span></span>
+            <span id="ws-status" class="pill off"><span class="dot"></span><span class="pill-text">WebSocket 未连接</span></span>
+        </div>
+    </header>
 
-<h1>🔧 RustIOT 边缘网关调试面板 <span id="ws-status" class="status off">● 未连接</span></h1>
+    <section class="overview" aria-label="网关概览">
+        <div class="stat"><div class="label">采集点位</div><div class="number accent" id="stat-total">—</div></div>
+        <div class="stat"><div class="label">已收到实时数据</div><div class="number" id="stat-online">—</div></div>
+        <div class="stat"><div class="label">轮询周期</div><div class="number small" id="stat-poll">—</div></div>
+        <div class="stat"><div class="label">MODBUS 目标</div><div class="number small" id="stat-target">—</div></div>
+    </section>
 
-<div class="grid" id="cards">
-    <div class="card"><h3>等待数据…</h3><div class="value" style="color:#64748b">—</div></div>
-</div>
-
-<div class="panel">
-    <h2>📝 Modbus 写入</h2>
-    <div class="form-row">
-        <label>点位</label>
-        <select id="write-mapping">
-            <option value="temperature">temperature</option>
-            <option value="pressure">pressure</option>
-        </select>
+    <div class="section-head">
+        <h2>实时数据</h2>
+        <span class="hint">寄存器以十进制 / 十六进制显示 · 超过 3 个采集周期未更新会标记为陈旧</span>
     </div>
-    <div class="form-row">
-        <label>从站地址</label>
-        <input type="number" id="write-slave" value="1" min="0" max="255" style="width:80px">
-        <label>起始地址</label>
-        <input type="number" id="write-addr" value="0" min="0" max="65535" style="width:100px">
-        <label>值(十进制, 逗号分隔)</label>
-        <input type="text" id="write-vals" value="0" style="width:200px">
-        <button id="write-btn">发送写入</button>
-    </div>
-</div>
+    <section id="cards" class="cards" aria-label="点位卡片" aria-live="polite"></section>
 
-<div class="panel">
-    <h2>📡 实时日志</h2>
-    <div class="log-box" id="log"></div>
+    <section class="panel" aria-label="Modbus 写入控制">
+        <h2>Modbus 写入</h2>
+        <form id="write-form" autocomplete="off">
+            <div class="write-grid">
+                <div class="field">
+                    <label for="write-mapping">可写点位</label>
+                    <select id="write-mapping" disabled></select>
+                </div>
+                <div class="field">
+                    <label for="write-values" id="write-values-label">写入值（十进制，逗号分隔）</label>
+                    <input id="write-values" type="text" disabled spellcheck="false" placeholder="—">
+                </div>
+                <button id="write-btn" type="submit" disabled>发送写入</button>
+            </div>
+        </form>
+        <div class="write-info">
+            <span>从站 <b id="write-slave">—</b></span>
+            <span>起始地址 <b id="write-addr">—</b></span>
+            <span>数量 <b id="write-len">—</b></span>
+            <span>类型 <b id="write-type">—</b></span>
+        </div>
+        <p id="write-feedback" class="write-feedback" role="status" aria-live="polite">等待配置，写入请求会按点位定义校验。</p>
+    </section>
+
+    <section class="panel" aria-label="实时日志">
+        <div class="section-head" style="margin:0">
+            <h2>实时日志</h2>
+            <button id="clear-log" class="ghost" type="button">清空</button>
+        </div>
+        <div id="log" class="log-box" role="log" aria-live="polite" aria-label="网关事件">
+            <div class="log-empty">暂无事件</div>
+        </div>
+    </section>
+
+    <footer id="footer">正在加载网关配置…</footer>
 </div>
 
 <script>
-    const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.hostname + ':8080';
-    let ws, reconnectTimer;
-    const latest = new Map(); // mapping -> card element
+(() => {
+    'use strict';
 
-    function connect() {
-        ws = new WebSocket(wsUrl);
-        const status = document.getElementById('ws-status');
+    const $ = (id) => document.getElementById(id);
+    const els = {
+        modePill: $('mode-pill'), wsStatus: $('ws-status'), total: $('stat-total'), online: $('stat-online'),
+        poll: $('stat-poll'), target: $('stat-target'), cards: $('cards'), form: $('write-form'),
+        mapping: $('write-mapping'), values: $('write-values'), valuesLabel: $('write-values-label'),
+        writeBtn: $('write-btn'), slave: $('write-slave'), addr: $('write-addr'), len: $('write-len'),
+        type: $('write-type'), feedback: $('write-feedback'), log: $('log'), clearLog: $('clear-log'), footer: $('footer')
+    };
 
-        ws.onopen = () => {
-            status.textContent = '● 已连接';
-            status.className = 'status ok';
-            log(`WebSocket 已连接 ${wsUrl}`);
+    let uiConfig = null;
+    let ws = null;
+    let reconnectTimer = null;
+    let reconnectDelay = 1000;
+    let activeRequest = null;
+    let requestTimer = null;
+    let model = null;
+
+    const DATA_TYPES = {
+        Coil: '线圈', DiscreteInput: '离散输入', HoldingRegister: '保持寄存器', InputRegister: '输入寄存器'
+    };
+    const KIND_LABELS = {
+        coil: '线圈', discrete_input: '离散输入', holding_register: '保持寄存器', input_register: '输入寄存器'
+    };
+    const MAX_LOG_LINES = 200;
+
+    function setPill(el, state, text) {
+        el.className = 'pill ' + state;
+        el.querySelector('.pill-text').textContent = text;
+    }
+
+    function log(text, level = 'info') {
+        const empty = els.log.querySelector('.log-empty');
+        if (empty) empty.remove();
+        const line = document.createElement('div');
+        line.className = 'log-line ' + level;
+        const time = document.createElement('span');
+        time.className = 'log-time';
+        time.textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+        const msg = document.createElement('span');
+        msg.className = 'log-msg';
+        msg.textContent = text;
+        line.append(time, msg);
+        els.log.appendChild(line);
+        while (els.log.children.length > MAX_LOG_LINES) els.log.firstElementChild.remove();
+        els.log.scrollTop = els.log.scrollHeight;
+    }
+
+    function formatValue(v) {
+        return v + ' (0x' + Number(v).toString(16).toUpperCase().padStart(4, '0') + ')';
+    }
+
+    function hexAddress(n) {
+        return '0x' + Number(n).toString(16).toUpperCase().padStart(4, '0');
+    }
+
+    function buildCards() {
+        els.cards.replaceChildren();
+        model = { configs: new Map(), cards: new Map(), online: new Set() };
+        for (const mapping of uiConfig.mappings) {
+            model.configs.set(mapping.name, mapping);
+            const card = document.createElement('article');
+            card.className = 'card ' + mapping.kind + ' stale';
+            card.dataset.mapping = mapping.name;
+
+            const top = document.createElement('div');
+            top.className = 'card-top';
+            const name = document.createElement('div');
+            name.className = 'card-name';
+            name.textContent = mapping.name;
+            const tag = document.createElement('span');
+            tag.className = 'tag' + (mapping.writable ? ' rw' : '');
+            tag.textContent = mapping.writable ? '可读 / 写' : '只读';
+            top.append(name, tag);
+
+            const value = document.createElement('div');
+            value.className = 'value waiting';
+            value.textContent = '等待采集…';
+            const secondary = document.createElement('div');
+            secondary.className = 'value-secondary';
+            const meta = document.createElement('div');
+            meta.className = 'meta';
+            meta.textContent = `从站 ${mapping.slave} · 地址 ${mapping.address} (${hexAddress(mapping.address)}) · ${KIND_LABELS[mapping.kind]} × ${mapping.len}`;
+
+            card.append(top, value, secondary, meta);
+            els.cards.appendChild(card);
+            model.cards.set(mapping.name, { card, value, secondary, meta, lastUpdate: 0 });
+        }
+        els.total.textContent = String(uiConfig.mappings.length) + ' 个';
+        els.online.textContent = '0 / ' + uiConfig.mappings.length;
+    }
+
+    function updateCard(msg) {
+        const entry = model && model.cards.get(msg.mapping);
+        if (!entry) {
+            log('收到未配置点位的帧：' + msg.mapping, 'warn');
+            return;
+        }
+        entry.lastUpdate = Date.now();
+        entry.card.classList.remove('stale');
+        entry.value.classList.remove('waiting');
+        if (msg.data_type === 'Coil' || msg.data_type === 'DiscreteInput') {
+            const coils = Array.isArray(msg.coils) ? msg.coils : [];
+            entry.value.textContent = coils.length ? coils.map(v => v ? 'ON' : 'OFF').join(' · ') : '(空)';
+            entry.secondary.textContent = coils.length ? '原始: [' + coils.join(', ') + ']' : '';
+        } else {
+            const regs = Array.isArray(msg.registers) ? msg.registers : [];
+            entry.value.textContent = regs.length ? regs.map(v => String(v)).join(' · ') : '(空)';
+            entry.value.style.fontSize = regs.length > 2 ? '20px' : '';
+            entry.secondary.textContent = regs.length ? regs.map(formatValue).join(' · ') : '';
+        }
+        entry.meta.textContent = `从站 ${msg.slave} · 地址 ${msg.register} (${hexAddress(msg.register)}) · 更新 ${new Date(msg.timestamp_ms).toLocaleTimeString('zh-CN', { hour12: false })}`;
+        if (!model.online.has(msg.mapping)) {
+            model.online.add(msg.mapping);
+            els.online.textContent = model.online.size + ' / ' + model.cards.size;
+        }
+    }
+
+    function selectedMapping() {
+        if (!model) return null;
+        return model.configs.get(els.mapping.value) || null;
+    }
+
+    function populateWritePanel() {
+        const writable = uiConfig.mappings.filter(m => m.writable);
+        els.mapping.replaceChildren();
+        els.values.value = '';
+        if (!writable.length) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = '当前没有可写点位';
+            els.mapping.appendChild(opt);
+            els.mapping.disabled = true;
+            els.values.disabled = true;
+            els.writeBtn.disabled = true;
+            els.feedback.className = 'write-feedback';
+            els.feedback.textContent = '配置中只有只读点位，请在配置文件中添加线圈或保持寄存器点位。';
+            return;
+        }
+        for (const m of writable) {
+            const opt = document.createElement('option');
+            opt.value = m.name;
+            opt.textContent = `${m.name} · ${KIND_LABELS[m.kind]} · 从站 ${m.slave} / ${m.address}`;
+            els.mapping.appendChild(opt);
+        }
+        els.mapping.disabled = false;
+        syncWriteForm();
+    }
+
+    function syncWriteForm() {
+        const m = selectedMapping();
+        if (!m) return;
+        const isCoil = m.kind === 'coil';
+        els.valuesLabel.textContent = isCoil
+            ? `线圈值（true / false，${m.len} 个，逗号分隔）`
+            : `保持寄存器值（十进制或 0x 十六进制，${m.len} 个，逗号分隔）`;
+        els.values.placeholder = isCoil
+            ? Array.from({ length: m.len }, () => 'true').join(', ')
+            : Array.from({ length: m.len }, () => '0').join(', ');
+        els.values.value = els.values.placeholder;
+        els.values.disabled = false;
+        els.slave.textContent = String(m.slave);
+        els.addr.textContent = `${m.address} (${hexAddress(m.address)})`;
+        els.len.textContent = String(m.len);
+        els.type.textContent = KIND_LABELS[m.kind];
+        updateWriteAvailability();
+        els.feedback.className = 'write-feedback';
+        els.feedback.textContent = '请求只允许写入配置中的点位；从站与地址由配置锁定。';
+    }
+
+    function isConnected() {
+        return ws && ws.readyState === WebSocket.OPEN;
+    }
+
+    function updateWriteAvailability() {
+        els.writeBtn.disabled = !selectedMapping() || !isConnected() || activeRequest !== null;
+    }
+
+    function parseWriteValues(m) {
+        const tokens = els.values.value.split(',').map(s => s.trim()).filter(Boolean);
+        if (tokens.length !== m.len) throw new Error(`点位 ${m.name} 需要恰好 ${m.len} 个值，当前为 ${tokens.length} 个`);
+        if (m.kind === 'coil') {
+            const coils = tokens.map(t => {
+                const v = t.toLowerCase();
+                if (v === 'true' || v === '1') return true;
+                if (v === 'false' || v === '0') return false;
+                throw new Error(`无效线圈值 "${t}"，请使用 true / false`);
+            });
+            return { coils, registers: [] };
+        }
+        const registers = tokens.map(t => {
+            if (!/^(0x[0-9a-f]+|[0-9]+)$/i.test(t)) throw new Error(`无效寄存器值 "${t}"，请输入十进制或 0x 开头的十六进制`);
+            const v = Number(t);
+            if (!Number.isInteger(v) || v < 0 || v > 65535) throw new Error(`寄存器值 ${t} 超出 0..65535 范围`);
+            return v;
+        });
+        return { coils: [], registers };
+    }
+
+    function releaseActiveRequest() {
+        activeRequest = null;
+        if (requestTimer) { clearTimeout(requestTimer); requestTimer = null; }
+        updateWriteAvailability();
+    }
+
+    function submitWrite(event) {
+        event.preventDefault();
+        if (activeRequest) return;
+        const m = selectedMapping();
+        if (!m) return;
+        if (!isConnected()) {
+            els.feedback.className = 'write-feedback bad';
+            els.feedback.textContent = 'WebSocket 未连接，无法发送写入请求。';
+            return;
+        }
+        let parsed;
+        try {
+            parsed = parseWriteValues(m);
+        } catch (err) {
+            els.feedback.className = 'write-feedback bad';
+            els.feedback.textContent = err.message;
+            return;
+        }
+        const requestId = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
+            ? globalThis.crypto.randomUUID()
+            : 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+        const payload = {
+            type: 'write', mapping_name: m.name, slave: m.slave, address: m.address,
+            coils: parsed.coils, registers: parsed.registers, request_id: requestId
         };
+        activeRequest = requestId;
+        try {
+            ws.send(JSON.stringify(payload));
+        } catch (err) {
+            releaseActiveRequest();
+            els.feedback.className = 'write-feedback bad';
+            els.feedback.textContent = '发送失败：' + err.message;
+            return;
+        }
+        updateWriteAvailability();
+        const shown = parsed.coils.length ? parsed.coils.join(', ') : parsed.registers.join(', ');
+        els.feedback.className = 'write-feedback';
+        els.feedback.textContent = `已发送 ${m.name} [${shown}]，等待 Modbus 执行结果…`;
+        log(`发送写入 ${m.name} (${m.slave}/${m.address}) = [${shown}]`, 'info');
+        requestTimer = setTimeout(() => {
+            if (activeRequest !== requestId) return;
+            releaseActiveRequest();
+            els.feedback.className = 'write-feedback bad';
+            els.feedback.textContent = '写入结果超时，请检查 Modbus 连接与从站状态。';
+            log(`写入 ${m.name} 等待结果超时`, 'bad');
+        }, Math.max(5000, uiConfig.poll_interval_ms * 3 + 3000));
+    }
 
-        ws.onclose = () => {
-            status.textContent = '● 未连接';
-            status.className = 'status off';
-            log('WebSocket 断开，3秒后重连…');
-            clearTimeout(reconnectTimer);
-            reconnectTimer = setTimeout(connect, 3000);
-        };
-
-        ws.onerror = () => log('WebSocket 错误');
-
-        ws.onmessage = (ev) => {
-            try {
-                const msg = JSON.parse(ev.data);
-                handleMessage(msg);
-            } catch (e) {
-                log('解析失败: ' + ev.data);
+    function handleWriteResult(msg) {
+        if (activeRequest !== null && msg.request_id === activeRequest) {
+            const name = msg.mapping_name;
+            releaseActiveRequest();
+            if (msg.success) {
+                els.feedback.className = 'write-feedback ok';
+                els.feedback.textContent = `写入成功：${name} · 从站 ${msg.slave} · 地址 ${msg.address}`;
+                log(`写入成功 ${name} @${msg.slave}/${msg.address}`, 'ok');
+            } else {
+                const reason = msg.error || '未知错误';
+                els.feedback.className = 'write-feedback bad';
+                els.feedback.textContent = `写入失败：${name} · ${reason}`;
+                log(`写入失败 ${name}：${reason}`, 'bad');
             }
-        };
+            return;
+        }
+        if (msg.request_id) {
+            log(`其他写入${msg.success ? '成功' : '失败'}：${msg.mapping_name}${msg.error ? ' · ' + msg.error : ''}`, msg.success ? 'ok' : 'bad');
+        }
+    }
+
+    function handleErrorFrame(msg) {
+        const detail = msg.message || '未知协议错误';
+        log('网关错误：' + detail, 'bad');
+        if (activeRequest !== null && msg.request_id === activeRequest) {
+            releaseActiveRequest();
+            els.feedback.className = 'write-feedback bad';
+            els.feedback.textContent = '写入被拒绝：' + detail;
+        }
     }
 
     function handleMessage(msg) {
-        // 兼容 BridgeMessage 和 WsDataFrame 两种格式
-        let mapping, registers, timestampMs;
-
+        if (!msg || typeof msg !== 'object') {
+            log('未识别消息：' + JSON.stringify(msg), 'warn');
+            return;
+        }
         if (msg.kind === 'data') {
-            mapping = msg.mapping;
-            registers = msg.registers;
-            timestampMs = msg.timestamp_ms;
-        } else if (msg.ModbusReadResult) {
-            const r = msg.ModbusReadResult;
-            mapping = r.mapping_name;
-            registers = r.value?.registers || [];
-            timestampMs = r.timestamp_ms;
-        } else if (typeof msg === 'string') {
-            log(msg);
-            return;
+            updateCard(msg);
+        } else if (msg.kind === 'write_result') {
+            handleWriteResult(msg);
+        } else if (msg.kind === 'error') {
+            handleErrorFrame(msg);
         } else {
-            log('未识别消息: ' + JSON.stringify(msg));
+            log('未识别消息：' + JSON.stringify(msg), 'warn');
+        }
+    }
+
+    function scheduleReconnect() {
+        if (reconnectTimer) return;
+        const delay = reconnectDelay;
+        reconnectDelay = Math.min(reconnectDelay * 1.7, 5000);
+        reconnectTimer = setTimeout(() => { reconnectTimer = null; connectWebSocket(); }, delay);
+    }
+
+    function connectWebSocket() {
+        if (!uiConfig) return;
+        if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+        const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
+        const host = location.hostname || '127.0.0.1';
+        const url = scheme + host + ':' + uiConfig.ws_port;
+        setPill(els.wsStatus, '', 'WebSocket 连接中…');
+        let socket;
+        try {
+            socket = new WebSocket(url);
+        } catch (err) {
+            setPill(els.wsStatus, 'off', 'WebSocket 未连接');
+            log('无法创建 WebSocket 连接：' + err.message, 'bad');
+            scheduleReconnect();
             return;
         }
-
-        updateCard(mapping, registers, timestampMs);
-    }
-
-    function updateCard(name, registers, ts) {
-        const container = document.getElementById('cards');
-        let card = latest.get(name);
-        if (!card) {
-            card = document.createElement('div');
-            card.className = 'card';
-            card.innerHTML = `<h3></h3><div class="value"></div><div class="meta"></div>`;
-            container.appendChild(card);
-            latest.set(name, card);
-        }
-        const display = registers.map(v =>
-            `${v} (0x${v.toString(16).padStart(4,'0')})`
-        ).join(', ') || '(空)';
-        card.querySelector('h3').textContent = name;
-        card.querySelector('.value').textContent = display;
-        card.querySelector('.meta').textContent =
-            `时间: ${new Date(ts).toLocaleTimeString()} | 原始: [${registers.join(', ')}]`;
-    }
-
-    function log(text) {
-        const box = document.getElementById('log');
-        const div = document.createElement('div');
-        div.className = 'line';
-        div.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
-        box.appendChild(div);
-        box.scrollTop = box.scrollHeight;
-        while (box.children.length > 200) box.removeChild(box.firstChild);
-    }
-
-    document.getElementById('write-btn').onclick = () => {
-        if (!ws || ws.readyState !== WebSocket.OPEN) { alert('WebSocket 未连接'); return; }
-        const mapping = document.getElementById('write-mapping').value;
-        const slave = parseInt(document.getElementById('write-slave').value);
-        const addr = parseInt(document.getElementById('write-addr').value);
-        const vals = document.getElementById('write-vals').value
-            .split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n));
-
-        const payload = {
-            ModbusWriteRequest: {
-                mapping_name: mapping, slave, address: addr, registers: vals
+        ws = socket;
+        socket.onopen = () => {
+            if (ws !== socket) return;
+            reconnectDelay = 1000;
+            setPill(els.wsStatus, 'ok', 'WebSocket 已连接');
+            log('WebSocket 已连接 ' + url, 'ok');
+            updateWriteAvailability();
+        };
+        socket.onclose = () => {
+            if (ws !== socket) return;
+            ws = null;
+            setPill(els.wsStatus, 'off', 'WebSocket 未连接');
+            if (activeRequest !== null) {
+                releaseActiveRequest();
+                els.feedback.className = 'write-feedback bad';
+                els.feedback.textContent = '连接中断，未收到写入结果；请核对设备状态后重试。';
+            }
+            updateWriteAvailability();
+            log('WebSocket 已断开，正在等待重连…', 'warn');
+            scheduleReconnect();
+        };
+        socket.onerror = () => {
+            if (ws === socket) log('WebSocket 连接异常（请确认网关 WS 端口可达）', 'warn');
+        };
+        socket.onmessage = (event) => {
+            if (typeof event.data !== 'string') {
+                log('忽略非文本 WebSocket 帧', 'warn');
+                return;
+            }
+            try {
+                handleMessage(JSON.parse(event.data));
+            } catch (err) {
+                log('帧解析失败：' + err.message, 'bad');
             }
         };
-        ws.send(JSON.stringify(payload));
-        log('发送写入: ' + JSON.stringify(payload));
-    };
+    }
 
-    connect();
+    function markStaleCards() {
+        if (!model) return;
+        const limit = Math.max(3000, uiConfig.poll_interval_ms * 3 + 500);
+        const now = Date.now();
+        for (const entry of model.cards.values()) {
+            if (entry.lastUpdate && now - entry.lastUpdate > limit) entry.card.classList.add('stale');
+        }
+    }
+
+    els.mapping.addEventListener('change', () => {
+        if (activeRequest !== null) return;
+        syncWriteForm();
+    });
+    els.form.addEventListener('submit', submitWrite);
+    els.values.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') { event.preventDefault(); submitWrite(event); }
+    });
+    els.clearLog.addEventListener('click', () => {
+        els.log.replaceChildren();
+        const placeholder = document.createElement('div');
+        placeholder.className = 'log-empty';
+        placeholder.textContent = '日志已清空';
+        els.log.appendChild(placeholder);
+    });
+
+    async function start() {
+        try {
+            const response = await fetch('/api/config', { cache: 'no-store' });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const config = await response.json();
+            if (!Array.isArray(config.mappings) || !Number.isInteger(config.ws_port) || config.ws_port < 1 || config.ws_port > 65535) {
+                throw new Error('网关返回的配置格式无效');
+            }
+            uiConfig = config;
+        } catch (err) {
+            setPill(els.modePill, 'off', '配置加载失败');
+            els.footer.textContent = '无法加载 /api/config：' + err.message;
+            els.total.textContent = '—';
+            log('加载网关配置失败：' + err.message, 'bad');
+            return;
+        }
+        setPill(els.modePill, uiConfig.simulation ? 'sim' : 'prod', uiConfig.simulation ? '仿真模式' : '生产模式');
+        els.poll.textContent = uiConfig.poll_interval_ms + ' ms';
+        els.target.textContent = uiConfig.modbus_host + ':' + uiConfig.modbus_port;
+        els.footer.textContent = `HTTP ${location.host} · WebSocket 端口 ${uiConfig.ws_port} · 轮询 ${uiConfig.modbus_host}:${uiConfig.modbus_port}`
+            + (uiConfig.simulation ? ' · 内置仿真设备，仅用于本机联调' : '');
+        buildCards();
+        populateWritePanel();
+        connectWebSocket();
+        setInterval(markStaleCards, 1000);
+    }
+
+    start();
+})();
 </script>
 </body>
 </html>
